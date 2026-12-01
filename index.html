@@ -358,13 +358,16 @@
     </div>
 
     <div class="section" id="sec-layout">
-      <div class="section-title">Sürgülü Kapı &amp; Karşı Pencere</div>
+      <div class="section-title">Sürgülü Kapı Konumu</div>
       <div class="seg-row">
-        <button class="choice-btn active" data-layout="front-glassblock">
-          Karşı: Cam Tuğla<small>Sol: Sürgülü Kapı</small>
+        <button class="choice-btn active" data-layout="right-sliding">
+          Sağ (Teras)<small>Karşı: Cam Tuğla</small>
         </button>
         <button class="choice-btn" data-layout="front-sliding">
-          Ön: Sürgülü Kapı<small>Sol: Cam Tuğla</small>
+          Ön Cephe<small>Sol: Cam Tuğla</small>
+        </button>
+        <button class="choice-btn" data-layout="left-sliding">
+          Sol Cephe<small>Karşı: Cam Tuğla</small>
         </button>
       </div>
     </div>
@@ -502,7 +505,7 @@
 
     const state = {
       mode: 'glassblock',
-      layout: 'front-glassblock',
+      layout: 'right-sliding',
       depth: 3.00,
       roofType: 'raised',
       sunHour: 16.5, // Warm Mediterranean afternoon golden sunlight!
@@ -1898,29 +1901,80 @@
         const isGB = state.mode === 'glassblock';
         const frontH = roofInfo.frontInnerY - EXT_FLOOR_Y;
 
-        // Right Wall (X = 3.70, Z = 0.60..D) — exact sloped polygon matching roof
-        const rShape = new THREE.Shape();
-        const yAtProt = roofInfo.backInnerY - roofInfo.slope * PROTRUSION;
-        rShape.moveTo(PROTRUSION, EXT_FLOOR_Y);
-        rShape.lineTo(D, EXT_FLOOR_Y);
-        rShape.lineTo(D, roofInfo.frontInnerY - 0.01);
-        rShape.lineTo(PROTRUSION, yAtProt - 0.01);
-        rShape.closePath();
-        const rGeo = new THREE.ExtrudeGeometry(rShape, { depth: WALL_T, bevelEnabled: false });
-        rGeo.rotateY(-Math.PI / 2);
-        const rWall = new THREE.Mesh(rGeo, matStucco);
-        rWall.position.set(W, 0, 0);
-        rWall.castShadow = true; rWall.receiveShadow = true;
-        dynamicGroup.add(rWall);
-        // Interior wood baseboard along right wall
-        addBox(dynamicGroup, 0.02, 0.08, D - PROTRUSION - 0.10, matShutter, W - WALL_T - 0.01, EXT_FLOOR_Y + 0.04, PROTRUSION + (D - PROTRUSION)/2);
+        // Helper: solid sloped side wall matching exact roof slope
+        function addSolidSlopedSideWall(xOuter, zStart, zEnd) {
+          const yStart = roofInfo.backInnerY - roofInfo.slope * zStart;
+          const yEnd = roofInfo.backInnerY - roofInfo.slope * zEnd;
+          const sh = new THREE.Shape();
+          sh.moveTo(zStart, EXT_FLOOR_Y);
+          sh.lineTo(zEnd, EXT_FLOOR_Y);
+          sh.lineTo(zEnd, yEnd - 0.01);
+          sh.lineTo(zStart, yStart - 0.01);
+          sh.closePath();
+          const geo = new THREE.ExtrudeGeometry(sh, { depth: WALL_T, bevelEnabled: false });
+          geo.rotateY(-Math.PI / 2);
+          const mesh = new THREE.Mesh(geo, matStucco);
+          mesh.position.set(xOuter, 0, 0);
+          mesh.castShadow = true; mesh.receiveShadow = true;
+          dynamicGroup.add(mesh);
+        }
 
-        if (state.layout === 'front-glassblock') {
+        if (state.layout === 'right-sliding') {
+          // ---- RIGHT TERRACE WALL (X = 3.70, Z = 0.60..D): WIDE SLIDING GLASS DOOR! ----
+          // Left wall (X = 0): Solid sloped stucco wall + baseboard
+          addSolidSlopedSideWall(WALL_T, 0, D);
+          addBox(dynamicGroup, 0.02, 0.08, D - 0.20, matShutter, WALL_T + 0.01, EXT_FLOOR_Y + 0.04, D/2);
+
+          // Front wall (Z = D): Facing wall from bedroom -> Horizontal Glass Block (or Window)!
           const frontWall = buildHorizontalWindowWall(dynamicGroup, W, frontH - 0.01, EXT_FLOOR_Y, isGB);
           frontWall.position.set(W/2, 0, D - WALL_T/2);
           addBox(dynamicGroup, W - 0.42, 0.08, 0.02, matShutter, W/2, EXT_FLOOR_Y + 0.04, D - WALL_T - 0.01);
 
-          // Left wall: Wide sliding glass door
+          // Right wall (X = 3.70, Z = PROTRUSION..D): Preserves 60 cm protrusion, sliding door opens to entrance patio!
+          const availSpan = Math.max(1.20, D - PROTRUSION);
+          const doorW = Math.min(availSpan - 0.34, 2.30);
+          const doorH = Math.min(frontH - 0.08, 2.08);
+          const pierBack = (availSpan - doorW) / 2;
+          const pierFront = availSpan - doorW - pierBack;
+          const zDoorStart = PROTRUSION + pierBack;
+          const zDoorEnd = zDoorStart + doorW;
+
+          // Back pier (Z: PROTRUSION .. zDoorStart) & Front pier (Z: zDoorEnd .. D)
+          addSolidSlopedSideWall(W, PROTRUSION, zDoorStart);
+          addSolidSlopedSideWall(W, zDoorEnd, D);
+          // Sloped header above sliding door (Z: zDoorStart .. zDoorEnd)
+          const hHeaderShape = new THREE.Shape();
+          hHeaderShape.moveTo(zDoorStart - 0.02, EXT_FLOOR_Y + doorH);
+          hHeaderShape.lineTo(zDoorEnd + 0.02, EXT_FLOOR_Y + doorH);
+          hHeaderShape.lineTo(zDoorEnd + 0.02, roofInfo.backInnerY - roofInfo.slope * zDoorEnd - 0.01);
+          hHeaderShape.lineTo(zDoorStart - 0.02, roofInfo.backInnerY - roofInfo.slope * zDoorStart - 0.01);
+          hHeaderShape.closePath();
+          const hGeo = new THREE.ExtrudeGeometry(hHeaderShape, { depth: WALL_T, bevelEnabled: false });
+          hGeo.rotateY(-Math.PI / 2);
+          const hMesh = new THREE.Mesh(hGeo, matStucco);
+          hMesh.position.set(W, 0, 0);
+          hMesh.castShadow = true; hMesh.receiveShadow = true;
+          dynamicGroup.add(hMesh);
+
+          const sd = buildSlidingDoorWall(dynamicGroup, doorW, doorH, EXT_FLOOR_Y, matAnthracite);
+          sd.group.rotation.y = -Math.PI / 2; // faces outward (+X) toward entrance stone patio!
+          sd.group.position.set(W - WALL_T/2, 0, zDoorStart + doorW/2);
+          slidingPanelMesh = sd.slideG;
+          slidingClosedPos = sd.slideG.position.x;
+          slidingOpenOffset = -sd.travel;
+
+          // Travertine step outside right sliding door onto the main entrance terrace!
+          addBox(dynamicGroup, 0.42, EXT_FLOOR_Y, doorW + 0.22, matTravertine, W + 0.21, EXT_FLOOR_Y/2, zDoorStart + doorW/2);
+
+        } else if (state.layout === 'left-sliding') {
+          // ---- LEFT WALL (X = 0): SLIDING DOOR, FRONT: GLASS BLOCK, RIGHT: SOLID ----
+          addSolidSlopedSideWall(W, PROTRUSION, D);
+          addBox(dynamicGroup, 0.02, 0.08, D - PROTRUSION - 0.10, matShutter, W - WALL_T - 0.01, EXT_FLOOR_Y + 0.04, PROTRUSION + (D - PROTRUSION)/2);
+
+          const frontWall = buildHorizontalWindowWall(dynamicGroup, W, frontH - 0.01, EXT_FLOOR_Y, isGB);
+          frontWall.position.set(W/2, 0, D - WALL_T/2);
+          addBox(dynamicGroup, W - 0.42, 0.08, 0.02, matShutter, W/2, EXT_FLOOR_Y + 0.04, D - WALL_T - 0.01);
+
           const doorW = Math.min(D - 0.65, 2.40);
           const doorH = Math.min(frontH - 0.08, 2.08);
           const pierBack = (D - doorW) / 2;
@@ -1940,10 +1994,12 @@
           slidingClosedPos = sd.slideG.position.x;
           slidingOpenOffset = -sd.travel;
 
-          // Travertine step outside sliding door
           addBox(dynamicGroup, 0.40, EXT_FLOOR_Y, doorW + 0.20, matTravertine, -0.20, EXT_FLOOR_Y/2, pierBack + doorW/2);
         } else {
-          // Front wall: Wide sliding glass door
+          // ---- FRONT WALL (Z = D): SLIDING DOOR, LEFT: GLASS BLOCK, RIGHT: SOLID ----
+          addSolidSlopedSideWall(W, PROTRUSION, D);
+          addBox(dynamicGroup, 0.02, 0.08, D - PROTRUSION - 0.10, matShutter, W - WALL_T - 0.01, EXT_FLOOR_Y + 0.04, PROTRUSION + (D - PROTRUSION)/2);
+
           const doorW = 2.66;
           const doorH = Math.min(frontH - 0.08, 2.08);
           const pierW = (W - doorW) / 2;
@@ -2032,7 +2088,8 @@
 
         // Plush 3-seat Sofa
         const sofa = createCozySofa();
-        if (state.layout === 'front-glassblock' && state.mode !== 'fullglass') {
+        const isFrontGB = (state.layout === 'right-sliding' || state.layout === 'left-sliding') && state.mode !== 'fullglass';
+        if (isFrontGB) {
           sofa.position.set(1.85, fY, D - 0.64);
           sofa.rotation.y = Math.PI;
         } else {
@@ -2057,25 +2114,27 @@
         table.position.set(1.80, fY, D * 0.50);
         furn.add(table);
 
-        // Wooden sideboard console with doors & brass knobs (matching Photo 1!)
-        if (state.layout === 'front-glassblock' && state.mode !== 'fullglass' && D >= 2.4) {
+        // Wooden sideboard console with doors & brass knobs (sits on whichever side wall is solid!)
+        if (isFrontGB && D >= 2.4) {
           const sbZ = Math.min(D - 1.15, 1.38);
-          addBox(furn, 0.42, 0.72, 1.28, matWoodWarm, W - 0.42, fY + 0.40, sbZ);
-          // 3 inset cabinet doors + brass knobs
+          const onLeft = (state.layout === 'right-sliding');
+          const sbX = onLeft ? 0.42 : (W - 0.42);
+          const doorX = onLeft ? 0.635 : (W - 0.635);
+          const knobX = onLeft ? 0.655 : (W - 0.655);
+          addBox(furn, 0.42, 0.72, 1.28, matWoodWarm, sbX, fY + 0.40, sbZ);
           [-0.40, 0, 0.40].forEach(dz => {
-            addBox(furn, 0.02, 0.54, 0.36, matWoodCeiling, W - 0.635, fY + 0.42, sbZ + dz);
+            addBox(furn, 0.02, 0.54, 0.36, matWoodCeiling, doorX, fY + 0.42, sbZ + dz);
             const knob = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 8), matBrass);
-            knob.position.set(W - 0.655, fY + 0.46, sbZ + dz + 0.10);
+            knob.position.set(knobX, fY + 0.46, sbZ + dz + 0.10);
             furn.add(knob);
           });
-          // Ceramic lamp/vase on console
           const cVase = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 0.22, 14), matRidgeTile);
-          cVase.position.set(W - 0.42, fY + 0.87, sbZ - 0.35);
+          cVase.position.set(sbX, fY + 0.87, sbZ - 0.35);
           furn.add(cVase);
         }
 
-        // Elegant Floor Lamp
-        const flX = state.layout === 'front-glassblock' ? W - 0.52 : 0.55;
+        // Elegant Floor Lamp (opposite corner from sliding door!)
+        const flX = (state.layout === 'left-sliding' && state.mode !== 'fullglass') ? (W - 0.52) : 0.52;
         const flZ = D - 0.52;
         const fBase = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.03, 18), matAnthracite);
         fBase.position.set(flX, fY + 0.015, flZ);
@@ -2091,10 +2150,11 @@
         furn.add(shade);
         extLampLight.position.set(flX, fY + 1.45, flZ);
 
-        // Indoor Potted Olive Plant with real foliage cards (NOT a low-poly sphere!)
-        const inPlant = createPlanterBush(0.55, 0.54, true, false);
+        // Indoor Potted Olive Plant (tucked neatly out of doorway path!)
+        const plantX = (state.layout === 'right-sliding' && state.mode !== 'fullglass') ? (W - 0.55) : 0.55;
+        const inPlant = createPlanterBush(plantX, 0.42, true, false);
         inPlant.position.y = fY;
-        inPlant.scale.setScalar(0.88);
+        inPlant.scale.setScalar(0.84);
         furn.add(inPlant);
 
         dynamicGroup.add(furn);
